@@ -33,12 +33,17 @@ struct zako_seat {
   xkb_keycode_t                            *internal, *external;
 };
 
+static bool zako_is_composing (struct zako *zako) {
+  const char *preedit = zako_get_preedit (zako);
+  return preedit && preedit[0] != '\0';
+}
+
 static bool zako_pressed_dispatch (struct zako_seat *seat,
                                    xkb_keycode_t     keycode) {
   xkb_keysym_t keysym = xkb_state_key_get_one_sym (seat->state, keycode);
 
-  bool  handled = false;
-  char *preedit, *commit = NULL;
+  bool  handled = false, before = zako_is_composing (seat->zako), after;
+  char *preedit, *commit        = NULL;
 
   if (keysym == XKB_KEY_backslash &&
       xkb_state_mod_name_is_active (seat->state, XKB_MOD_NAME_CTRL,
@@ -95,17 +100,27 @@ short_circuit_1:
   if (!handled && !commit && (commit = zako_get_commit (seat->zako)))
     commit = strdup (commit);
 
-  if (commit) {
-    zako_reset (seat->zako);
-    zwp_input_method_v2_commit_string (seat->input_method, commit);
+  if (commit && commit[0] == '\0') {
     free (commit);
+    commit = NULL;
   }
 
-  if ((preedit = zako_get_preedit (seat->zako)))
-    zwp_input_method_v2_set_preedit_string (seat->input_method, preedit, 0,
-                                            strlen (preedit));
+  if (commit) zako_reset (seat->zako);
 
-  zwp_input_method_v2_commit (seat->input_method, seat->serial);
+  after = zako_is_composing (seat->zako);
+
+  // empty preedit or commit removes selected text
+  if (commit || before || after) {
+    if (commit) zwp_input_method_v2_commit_string (seat->input_method, commit);
+    if (after) {
+      preedit = zako_get_preedit (seat->zako);
+      zwp_input_method_v2_set_preedit_string (seat->input_method, preedit, 0,
+                                              strlen (preedit));
+    }
+    zwp_input_method_v2_commit (seat->input_method, seat->serial);
+  }
+
+  free (commit);
 
 short_circuit_2:
 
