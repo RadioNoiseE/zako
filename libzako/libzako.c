@@ -73,7 +73,8 @@ bool zako_forward (struct zako *context, const char input) {
   for (size_t i = 0; i < length; i++) {
     check  = offset;
     offset = context->trie->base[offset] + context->state->input[i] - 'a';
-    if (context->trie->check[offset] != check) return false;
+    if (offset >= context->trie->size || context->trie->check[offset] != check)
+      return false;
   }
 
   struct trie_data *data = context->trie->data[offset];
